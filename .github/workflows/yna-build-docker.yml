@@ -1,7 +1,17 @@
-# Fork only: build the Your Next Agency image on every pushed tag (eg: v1.33.1-yna.1)
+# Fork only: build the Your Next Agency image on every pushed tag (eg: v1.33.1-yna.1).
+# By hand (workflow_dispatch) it rebuilds an existing tag, which also becomes `latest`.
+# A PR that changes this file or the Dockerfile only builds, it pushes nothing.
 on:
   push:
     tags: [ 'v*' ]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing tag to build and push (eg. v1.33.1-yna.3)
+        type: string
+        required: true
+  pull_request:
+    paths: [ '.github/workflows/yna-build-docker.yml', 'Dockerfile' ]
 
 name: Build YNA docker image
 jobs:
@@ -11,10 +21,13 @@ jobs:
     permissions:
       contents: read
       packages: write
+    env:
+      IMAGE_TAG: ${{ github.event_name == 'pull_request' && 'pr' || inputs.tag || github.ref_name }}
     steps:
     - name: Checkout repository
       uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       with:
+        ref: ${{ inputs.tag && format('refs/tags/{0}', inputs.tag) || github.ref }}
         persist-credentials: false
 
     - name: Set up QEMU
@@ -24,6 +37,7 @@ jobs:
       uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
     - name: Log into GitHub Container Registry
+      if: github.event_name != 'pull_request'
       uses: docker/login-action@81c6f93d4bc991e510b342a00b419b3bb4efc5c6 # v4.7.0
       with:
         registry: ghcr.io
@@ -36,8 +50,8 @@ jobs:
         context: .
         platforms: linux/amd64,linux/arm64
         build-args: |
-          "VERSION=${{ github.ref_name }}"
-        push: true
+          "VERSION=${{ env.IMAGE_TAG }}"
+        push: ${{ github.event_name != 'pull_request' }}
         tags: |
-          ghcr.io/yournextagency/mailpit:${{ github.ref_name }}
+          ghcr.io/yournextagency/mailpit:${{ env.IMAGE_TAG }}
           ghcr.io/yournextagency/mailpit:latest
