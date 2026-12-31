@@ -73,6 +73,14 @@ var (
 	// the SMTP and UI auth files are not used.
 	SegmentPassword string
 
+	// SegmentAccessTeam is the Cloudflare Access team domain, eg: example.cloudflareaccess.com.
+	// Together with SegmentAccessAUD, web UI requests with a valid Access token need no
+	// segment login. SMTP is not affected (optional, requires SegmentPasswordEnv).
+	SegmentAccessTeam string
+
+	// SegmentAccessAUD is the audience (AUD) tag of the Cloudflare Access application.
+	SegmentAccessAUD string
+
 	// Label to identify this Mailpit instance (optional).
 	// This gets applied to web UI, SMTP and optional POP3 server.
 	Label string
@@ -370,6 +378,19 @@ func VerifyConfig() error {
 			SMTPRequireSTARTTLS = true
 		}
 		logger.Log().Infof("[segments] SMTP and web UI authentication use the segment name and the password in $%s", SegmentPasswordEnv)
+	}
+
+	if SegmentAccessTeam != "" || SegmentAccessAUD != "" {
+		if SegmentAccessTeam == "" || SegmentAccessAUD == "" {
+			return errors.New("[segments] --segment-access-team and --segment-access-aud must be used together")
+		}
+		if SegmentPassword == "" {
+			return errors.New("[segments] --segment-access-team requires --segment-password-env")
+		}
+		if !regexp.MustCompile(`^[a-z0-9-]+\.cloudflareaccess\.com$`).MatchString(SegmentAccessTeam) {
+			return errors.New("[segments] --segment-access-team must be <team>.cloudflareaccess.com")
+		}
+		logger.Log().Infof("[segments] web UI requests with a Cloudflare Access token of %s need no login", SegmentAccessTeam)
 	}
 
 	re := regexp.MustCompile(`.*:\d+$`)

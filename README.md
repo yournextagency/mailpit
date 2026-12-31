@@ -134,6 +134,7 @@ Together with `--segment-domain`, `--segment-password-env MAILBOX_PASSWORD` name
 - SMTP: the username is the segment (only `a-z`, `0-9` and `-` are accepted, no other normalization) and the password must be the shared value. STARTTLS is required unless `--smtp-auth-allow-insecure` is set.
 - Web UI, API and websocket on `<segment>.<segment-domain>`: basic auth where the username must equal the segment of the host and the password is the shared value. A login for one segment never opens another. Hosts without a segment are refused.
 - It cannot be combined with `--smtp-auth-file`, `--ui-auth-file`, `--smtp-auth-accept-any`. Without the flag nothing changes.
+- Behind [Cloudflare Access](https://developers.cloudflare.com/cloudflare-one/access-controls/), `--segment-access-team <team>.cloudflareaccess.com` and `--segment-access-aud <AUD tag>` let web UI, API and websocket requests with a valid Access token in without this login. An Access token opens every segment. Requests without a valid token still need the password, and SMTP does not change.
 
 Without that flag, segments separate projects, they are not access control: anyone who can reach `beta.mail.example.com` sees segment `beta`. Use `--smtp-auth-file` for known usernames and put authentication in front of the web UI if that matters to you. Mailpit must receive the original `Host` header, and with `--allowed-hosts` the segment domain and its subdomains are allowed automatically.
 
