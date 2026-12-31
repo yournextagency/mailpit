@@ -12,8 +12,10 @@ import (
 	"net/http"
 	"regexp"
 	"strings"
+	"sync"
 
 	"github.com/axllent/mailpit/config"
+	"github.com/axllent/mailpit/internal/cfaccess"
 )
 
 const (
@@ -27,6 +29,15 @@ const (
 	// maxLength is the maximum length of a DNS label
 	maxLength = 63
 )
+
+// accessVerifier checks Cloudflare Access tokens, nil when that is not configured
+var accessVerifier = sync.OnceValue(func() *cfaccess.Verifier {
+	if config.SegmentAccessTeam == "" || config.SegmentAccessAUD == "" {
+		return nil
+	}
+
+	return cfaccess.New(config.SegmentAccessTeam, config.SegmentAccessAUD)
+})
 
 var invalidCharsRe = regexp.MustCompile(`[^a-z0-9\-]+`)
 
@@ -126,17 +137,26 @@ func AuthenticateUser(username, password string) bool {
 	return passwordMatches(password)
 }
 
-// AuthenticateRequest checks the basic auth login of an HTTP request: the username must
-// be the segment of the request host, so a login for one segment never opens another.
+// AuthenticateRequest checks the login of an HTTP request: a valid Cloudflare Access token
+// when that is configured, else basic auth where the username must be the segment of the
+// request host, so a password login for one segment never opens another.
 // Hosts that are not a segment host (the default segment) are always refused.
 func AuthenticateRequest(r *http.Request) bool {
-	user, pass, ok := r.BasicAuth()
-	if !ok || !AuthEnabled() {
+	if !AuthEnabled() {
 		return false
 	}
 
 	seg := FromRequest(r)
-	if seg == Default || subtle.ConstantTimeCompare([]byte(user), []byte(seg)) != 1 {
+	if seg == Default {
+		return false
+	}
+
+	if v := accessVerifier(); v != nil && v.VerifyRequest(r) {
+		return true
+	}
+
+	user, pass, ok := r.BasicAuth()
+	if !ok || subtle.ConstantTimeCompare([]byte(user), []byte(seg)) != 1 {
 		return false
 	}
 
